@@ -1,0 +1,8 @@
+# Salidas de compilacion
+*.o
+*.d
+app.elf
+app.bin
+app.hex
+app.map
+__pycache__/

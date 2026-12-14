@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Central Host - Supervisor de Semáforos Inteligente (Hackathon 2026)</title>
+    <style>
+        :root {
+            --bg: #0d1117;
+            --card-bg: rgba(22, 27, 34, 0.85);
+            --border: #30363d;
+            --text: #c9d1d9;
+            --text-bright: #f0f6fc;
+            --accent: #58a6ff;
+            --red-lamp: #ff3838;
+            --yellow-lamp: #ffb800;
+            --green-lamp: #00e676;
+            --ped-blue: #00d2d3;
+            --lamp-off: #22272e;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            padding: 16px;
+            min-height: 100vh;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 20px;
+        }
+
+        .title-group h1 {
+            color: var(--text-bright);
+            font-size: 1.4rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .title-group p {
+            font-size: 0.85rem;
+            color: #8b949e;
+        }
+
+        .top-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background: #21262d;
+            color: var(--text-bright);
+            border: 1px solid var(--border);
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 0.85rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: #30363d;
+            border-color: #8b949e;
+        }
+
+        button.btn-primary {
+            background: #238636;
+            border-color: rgba(240, 246, 252, 0.1);
+        }
+
+        button.btn-primary:hover {
+            background: #2ea043;
+        }
+
+        button.btn-danger {
+            background: #da3633;
+            border-color: rgba(240, 246, 252, 0.1);
+        }
+
+        button.btn-danger:hover {
+            background: #f85149;
+        }
+
+        .badge {
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        .badge-status {
+            background: #1f6feb22;
+            color: var(--accent);
+            border: 1px solid #1f6feb66;
+        }
+
+        .badge-ok {
+            background: #23863633;
+            color: #3fb950;
+            border: 1px solid #23863666;
+        }
+
+        .badge-fail {
+            background: #da363333;
+            color: #f85149;
+            border: 1px solid #da363366;
+        }
+
+        .badge-warn {
+            background: #d2992233;
+            color: #e3b341;
+            border: 1px solid #d2992266;
+        }
+
+        .grid-layout {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            backdrop-filter: blur(10px);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+            border-bottom: 1px solid #21262d;
+            padding-bottom: 8px;
+        }
+
+        .card-header h2 {
+            font-size: 1rem;
+            color: var(--text-bright);
+        }
+
+        /* --- VISUALIZADOR DE SEMÁFOROS --- */
+        .intersections-container {
+            display: flex;
+            justify-content: space-around;
+            gap: 20px;
+            padding: 10px 0;
+        }
+
+        .traffic-light-post {
+            background: #161b22;
+            border: 2px solid #30363d;
+            border-radius: 16px;
+            padding: 14px 18px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            width: 130px;
+        }
+
+        .traffic-light-post h3 {
+            font-size: 0.8rem;
+            color: #8b949e;
+            text-align: center;
+            text-transform: uppercase;
+        }
+
+        .lamp {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: var(--lamp-off);
+            border: 2px solid #30363d;
+            transition: all 0.15s ease;
+            position: relative;
+        }
+
+        .lamp.red.active {
+            background: var(--red-lamp);
+            box-shadow: 0 0 25px var(--red-lamp), inset 0 0 10px #ffffff88;
+            border-color: #ff7b7b;
+        }
+
+        .lamp.yellow.active {
+            background: var(--yellow-lamp);
+            box-shadow: 0 0 25px var(--yellow-lamp), inset 0 0 10px #ffffff88;
+            border-color: #ffd166;
+        }
+
+        .lamp.green.active {
+            background: var(--green-lamp);
+            box-shadow: 0 0 25px var(--green-lamp), inset 0 0 10px #ffffff88;
+            border-color: #70ffaa;
+        }
+
+        .lamp.ped {
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+        }
+
+        .lamp.ped.active {
+            background: #00d2d3;
+            box-shadow: 0 0 20px #00d2d3, inset 0 0 8px #ffffff88;
+            border-color: #7efff5;
+        }
+
+        /* --- GAUGES & TELEMETRY ITEMS --- */
+        .metric-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: #0d1117;
+            border-radius: 6px;
+            border: 1px solid #21262d;
+        }
+
+        .metric-label {
+            font-size: 0.85rem;
+            color: #8b949e;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .metric-value {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--text-bright);
+            font-family: monospace;
+        }
+
+        .progress-bar-bg {
+            width: 100%;
+            height: 8px;
+            background: #21262d;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 6px;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--accent);
+            transition: width 0.3s ease;
+        }
+
+        /* --- CONTROL PANEL BUTTONS --- */
+        .cmd-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .cmd-btn {
+            padding: 10px;
+            font-size: 0.8rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            text-align: center;
+        }
+
+        .cmd-btn kbd {
+            background: #0d1117;
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid #30363d;
+            font-size: 0.75rem;
+            color: var(--accent);
+        }
+
+        /* --- TERMINAL CONSOLE --- */
+        .terminal {
+            background: #090d13;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 10px;
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.75rem;
+            height: 140px;
+            overflow-y: auto;
+            color: #58a6ff;
+            display: flex;
+            flex-direction: column-reverse;
+        }
+
+        .terminal-line {
+            white-space: pre-wrap;
+            word-break: break-all;
+            margin-bottom: 2px;
+        }
+
+        /* Canvas Chart */
+        #chartCanvas {
+            width: 100%;
+            height: 150px;
+            background: #0d1117;
+            border-radius: 6px;
+            border: 1px solid #21262d;
+        }
+
+        @media (max-width: 600px) {
+            .intersections-container {
+                flex-direction: column;
+                align-items: center;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- CABECERA -->
+    <header>
+        <div class="title-group">
+            <h1>🚦 Central Host - Supervisor de Semáforos</h1>
+            <p>Hackathon 2026 • Técnicas Digitales II • STM32F103 (FreeRTOS) @ 115200 bps</p>
+        </div>
+        <div class="top-controls">
+            <span id="connBadge" class="badge badge-fail">Desconectado</span>
+            <button id="btnConnect" class="btn-primary" onclick="toggleConnection()">🔌 Conectar Puerto Serie</button>
+            <button id="btnDemo" onclick="toggleDemoMode()">🎮 Modo Demo</button>
+            <button id="btnExportCsv" onclick="exportCsv()">📥 Descargar CSV</button>
+        </div>
+    </header>
+
+    <!-- CUADRÍCULA PRINCIPAL -->
+    <div class="grid-layout">
+
+        <!-- 1. VISTA DE SEMÁFOROS FÍSICOS -->
+        <div class="card">
+            <div class="card-header">
+                <h2>Intersección en Tiempo Real</h2>
+                <span id="phaseBadge" class="badge badge-status">Fase 1: NS Verde</span>
+            </div>
+
+            <div class="intersections-container">
+                <!-- Norte / Sur -->
+                <div class="traffic-light-post">
+                    <h3>Vía Norte / Sur</h3>
+                    <div id="lamp_ns_red" class="lamp red"></div>
+                    <div id="lamp_ns_yel" class="lamp yellow"></div>
+                    <div id="lamp_ns_grn" class="lamp green"></div>
+                    <div id="lamp_ns_ped" class="lamp ped">🚶</div>
+                </div>
+
+                <!-- Este / Oeste -->
+                <div class="traffic-light-post">
+                    <h3>Vía Este / Oeste</h3>
+                    <div id="lamp_eo_red" class="lamp red"></div>
+                    <div id="lamp_eo_yel" class="lamp yellow"></div>
+                    <div id="lamp_eo_grn" class="lamp green"></div>
+                    <div id="lamp_eo_ped" class="lamp ped">🚶</div>
+                </div>
+            </div>
+
+            <div style="margin-top: 14px;">
+                <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px;">
+                    <span id="phaseDescription">Fase 1: Verde NS / Rojo EO</span>
+                    <span><strong id="secLeft">0</strong> seg restantes</span>
+                </div>
+                <div class="progress-bar-bg">
+                    <div id="phaseProgress" class="progress-bar-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. TELEMETRÍA Y ESTADO DEL HARDWARE -->
+        <div class="card">
+            <div class="card-header">
+                <h2>Telemetría & Diagnóstico ADC</h2>
+                <span id="modeBadge" class="badge badge-ok">NORMAL</span>
+            </div>
+
+            <div class="metric-list">
+                <!-- Corriente de Lámparas -->
+                <div class="metric-row">
+                    <div class="metric-label">
+                        💡 Corriente Lámparas (Shunt)
+                    </div>
+                    <div style="text-align: right;">
+                        <span id="valCurr" class="metric-value">-- mA</span>
+                        <div id="badgeCurr" class="badge badge-ok" style="margin-left: 8px; font-size: 0.65rem;">OK</div>
+                    </div>
+                </div>
+
+                <!-- Batería de Respaldo -->
+                <div class="metric-row">
+                    <div class="metric-label">
+                        🔋 Batería 12V
+                    </div>
+                    <div style="text-align: right;">
+                        <span id="valBat" class="metric-value">-- V</span>
+                        <span id="valBatPct" style="font-size: 0.8rem; color: #8b949e; margin-left: 4px;">(--%)</span>
+                    </div>
+                </div>
+
+                <!-- Luz Ambiente LDR -->
+                <div class="metric-row">
+                    <div class="metric-label">
+                        ☀️ Luz Ambiente (LDR PA1)
+                    </div>
+                    <div style="text-align: right;">
+                        <span id="valLdr" class="metric-value">--</span>
+                        <div id="badgeDayNight" class="badge badge-status" style="margin-left: 8px; font-size: 0.65rem;">DÍA</div>
+                    </div>
+                </div>
+
+                <!-- Demanda de Tráfico -->
+                <div class="metric-row">
+                    <div class="metric-label">
+                        🚗 Demanda Tráfico (PA2)
+                    </div>
+                    <div style="text-align: right;">
+                        <div id="badgeTraffic" class="badge badge-ok">LIBRE</div>
+                    </div>
+                </div>
+
+                <!-- Modo de Ganancia Filtro -->
+                <div class="metric-row">
+                    <div class="metric-label">
+                        ⚙️ Acondicionamiento Shunt
+                    </div>
+                    <div>
+                        <span id="badgeGain" class="badge badge-status">Directo 4to (1.0x)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- SEGUNDA FILA: PANEL DE COMANDOS Y GRÁFICO -->
+    <div class="grid-layout">
+
+        <!-- 3. COMANDOS EN TIEMPO REAL -->
+        <div class="card">
+            <div class="card-header">
+                <h2>Panel de Control Serie</h2>
+                <span style="font-size: 0.75rem; color: #8b949e;">Atajos de teclado activos</span>
+            </div>
+
+            <p style="font-size: 0.8rem; color: #8b949e; margin-bottom: 8px;">
+                Hacé click en los botones o presioná la tecla correspondiente para comandar la BluePill en caliente:
+            </p>
+
+            <div class="cmd-grid">
+                <button class="cmd-btn" onclick="sendCommand('1')">
+                    🟢 Normal
+                    <kbd>1</kbd>
+                </button>
+                <button class="cmd-btn" onclick="sendCommand('2')">
+                    🚗 Prioridad NS
+                    <kbd>2</kbd>
+                </button>
+                <button class="cmd-btn" onclick="sendCommand('3')">
+                    🚙 Prioridad EO
+                    <kbd>3</kbd>
+                </button>
+                <button class="cmd-btn" onclick="sendCommand('4')">
+                    🌙 Noche / Intermitente
+                    <kbd>4</kbd>
+                </button>
+                <button class="cmd-btn" onclick="sendCommand('5')">
+                    🚨 Emergencia Vía Libre
+                    <kbd>5</kbd>
+                </button>
+                <button class="cmd-btn btn-danger" onclick="sendCommand('0')">
+                    ⚠️ Failsafe
+                    <kbd>0</kbd>
+                </button>
+                <button class="cmd-btn" onclick="sendCommand('f')">
+                    ⚡ Simular Falla
+                    <kbd>F</kbd>
+                </button>
+                <button class="cmd-btn" onclick="sendCommand('n')">
+                    🌑 Simular Noche
+                    <kbd>N</kbd>
+                </button>
+                <button class="cmd-btn" onclick="sendCommand('t')">
+                    🚦 Simular Tráfico
+                    <kbd>T</kbd>
+                </button>
+                <button class="cmd-btn" onclick="sendCommand('a')">
+                    ⏩ Acelerar (5x)
+                    <kbd>A</kbd>
+                </button>
+                <button class="cmd-btn" onclick="sendCommand('g')">
+                    🔄 Cambiar Ganancia
+                    <kbd>G</kbd>
+                </button>
+            </div>
+        </div>
+
+        <!-- 4. GRÁFICA EN VIVO & TERMINAL -->
+        <div class="card">
+            <div class="card-header">
+                <h2>Corriente de Lámparas & Tensión en Vivo</h2>
+                <button style="padding: 2px 8px; font-size: 0.75rem;" onclick="clearTerminal()">Limpiar Log</button>
+            </div>
+
+            <canvas id="chartCanvas"></canvas>
+
+            <div style="margin-top: 10px;">
+                <div class="terminal" id="termLog">
+                    <div class="terminal-line">[SISTEMA] Listo. Conectá el puerto serie USB o activá el Modo Demo.</div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- JAVASCRIPT: WEB SERIAL API & DASHBOARD LOGIC -->
+    <script>
+        let port = null;
+        let reader = null;
+        let writer = null;
+        let keepReading = false;
+        let demoInterval = null;
+        let isDemoMode = false;
+
+        // Historial CSV en memoria
+        let telemetryHistory = [
+            ["timestamp", "phase", "sec", "mode", "bat_mv", "curr_ma", "ldr", "traf", "lamps", "err"]
+        ];
+
+        // Buffer para gráfica
+        const chartHistory = {
+            current: [],
+            battery: [],
+            maxPoints: 50
+        };
+
+        const phaseDurations = { 1: 30, 2: 3, 3: 2, 4: 5, 5: 30, 6: 3, 7: 2, 8: 5 };
+        const phaseNames = {
+            1: "Fase 1: Verde NS / Rojo EO",
+            2: "Fase 2: Amarillo NS / Rojo EO",
+            3: "Fase 3: Todo Rojo (Guarda)",
+            4: "Fase 4: Rojo NS / Flecha EO",
+            5: "Fase 5: Rojo NS / Verde EO",
+            6: "Fase 6: Rojo NS / Amarillo EO",
+            7: "Fase 7: Todo Rojo (Guarda)",
+            8: "Fase 8: Flecha NS / Rojo EO"
+        };
+
+        // --- WEB SERIAL API ---
+        async function toggleConnection() {
+            if (port) {
+                await disconnectPort();
+            } else {
+                await connectPort();
+            }
+        }
+
+        async function connectPort() {
+            if (!("serial" in navigator)) {
+                alert("Tu navegador no soporta la Web Serial API nativa.\nUsá Google Chrome, Microsoft Edge o Chromium.");
+                return;
+            }
+
+            try {
+                if (isDemoMode) toggleDemoMode();
+
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 115200 });
+
+                writer = port.writable.getWriter();
+                keepReading = true;
+
+                document.getElementById("connBadge").className = "badge badge-ok";
+                document.getElementById("connBadge").textContent = "Conectado (115200)";
+                document.getElementById("btnConnect").className = "btn-danger";
+                document.getElementById("btnConnect").textContent = "🔌 Desconectar";
+
+                logToTerminal("[CONEXIÓN] Puerto serie abierto exitosamente @ 115200 bps.");
+
+                readSerialLoop();
+            } catch (err) {
+                console.error(err);
+                logToTerminal("[ERROR] Conexión fallida: " + err.message);
+            }
+        }
+
+        async function disconnectPort() {
+            keepReading = false;
+            if (reader) {
+                try { await reader.cancel(); } catch (e) {}
+            }
+            if (writer) {
+                try { writer.releaseLock(); } catch (e) {}
+            }
+            if (port) {
+                try { await port.close(); } catch (e) {}
+                port = null;
+            }
+
+            document.getElementById("connBadge").className = "badge badge-fail";
+            document.getElementById("connBadge").textContent = "Desconectado";
+            document.getElementById("btnConnect").className = "btn-primary";
+            document.getElementById("btnConnect").textContent = "🔌 Conectar Puerto Serie";
+            logToTerminal("[CONEXIÓN] Puerto serie cerrado.");
+        }
+
+        async function readSerialLoop() {
+            const textDecoder = new TextDecoderStream();
+            const readableStreamClosed = port.readable.pipeTo(textDecoder.writable);
+            reader = textDecoder.readable.getReader();
+
+            let lineBuffer = "";
+
+            try {
+                while (keepReading) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    if (value) {
+                        lineBuffer += value;
+                        const lines = lineBuffer.split("\n");
+                        lineBuffer = lines.pop(); // Guarda el resto incompleto
+
+                        for (const line of lines) {
+                            const trimmed = line.trim();
+                            if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                                try {
+                                    const data = JSON.parse(trimmed);
+                                    handleTelemetryPacket(data);
+                                    logToTerminal(trimmed);
+                                } catch (e) {
+                                    // Ignorar JSON parcial
+                                }
+                            } else if (trimmed.length > 0) {
+                                logToTerminal(trimmed);
+                            }
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+            } finally {
+                reader.releaseLock();
+            }
+        }
+
+        async function sendCommand(char) {
+            if (port && writer) {
+                try {
+                    const encoder = new TextEncoder();
+                    await writer.write(encoder.encode(char));
+                    logToTerminal(`[TX -> BluePill] Comando: '${char}'`);
+                } catch (e) {
+                    logToTerminal(`[ERROR TX] ${e.message}`);
+                }
+            } else if (isDemoMode) {
+                logToTerminal(`[MODO DEMO] Comando '${char}' simulado.`);
+                handleDemoCommand(char);
+            } else {
+                logToTerminal(`[AVISO] Conectá la BluePill o activá el 'Modo Demo' para enviar comandos.`);
+            }
+        }
+
+        // --- ATALJOS DE TECLADO ---
+        window.addEventListener("keydown", (e) => {
+            const key = e.key.toLowerCase();
+            const valid = ['1','2','3','4','5','0','f','n','t','a','g'];
+            if (valid.includes(key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                sendCommand(key);
+            }
+        });
+
+        // --- PROCESAMIENTO DE TELEMETRÍA ---
+        function handleTelemetryPacket(data) {
+            const nowStr = new Date().toLocaleTimeString();
+
+            // 1. Decodificación de Lámparas (bits 0..7)
+            const lamps = data.lamps || 0;
+            setLamp("lamp_ns_red", lamps & (1 << 0));
+            setLamp("lamp_ns_yel", lamps & (1 << 1));
+            setLamp("lamp_ns_grn", lamps & (1 << 2));
+            setLamp("lamp_ns_ped", lamps & (1 << 3));
+
+            setLamp("lamp_eo_red", lamps & (1 << 4));
+            setLamp("lamp_eo_yel", lamps & (1 << 5));
+            setLamp("lamp_eo_grn", lamps & (1 << 6));
+            setLamp("lamp_eo_ped", lamps & (1 << 7));
+
+            // 2. Fase y Cuenta Regresiva
+            const phase = data.phase || 1;
+            const sec = data.sec || 0;
+            const totalSec = phaseDurations[phase] || 30;
+            const pct = Math.max(0, Math.min(100, (1 - (sec / totalSec)) * 100));
+
+            document.getElementById("phaseBadge").textContent = `Fase ${phase} / 8`;
+            document.getElementById("phaseDescription").textContent = phaseNames[phase] || `Fase ${phase}`;
+            document.getElementById("secLeft").textContent = sec;
+            document.getElementById("phaseProgress").style.width = `${pct}%`;
+
+            // 3. Modo de Operación
+            const mode = data.mode || "NORMAL";
+            const modeBadge = document.getElementById("modeBadge");
+            modeBadge.textContent = mode;
+            if (mode === "NORMAL") modeBadge.className = "badge badge-ok";
+            else if (mode === "FAILSAFE") modeBadge.className = "badge badge-fail";
+            else if (mode === "NIGHT" || mode === "EMERGENCY") modeBadge.className = "badge badge-warn";
+            else modeBadge.className = "badge badge-status";
+
+            // 4. Corriente y Alarma de Falla
+            const curr = data.curr_ma || 0;
+            document.getElementById("valCurr").textContent = `${curr} mA`;
+            const badgeCurr = document.getElementById("badgeCurr");
+            if (data.err || (lamps > 0 && curr < 40)) {
+                badgeCurr.className = "badge badge-fail";
+                badgeCurr.textContent = "FALLA < 40mA";
+            } else {
+                badgeCurr.className = "badge badge-ok";
+                badgeCurr.textContent = "OK";
+            }
+
+            // 5. Batería
+            const batMv = data.bat_mv || 0;
+            const batV = (batMv / 1000).toFixed(2);
+            const batPct = Math.max(0, Math.min(100, Math.round(((batMv / 1000) - 10.5) / (12.6 - 10.5) * 100)));
+            document.getElementById("valBat").textContent = `${batV} V`;
+            document.getElementById("valBatPct").textContent = `(${batPct}%)`;
+
+            // 6. LDR (Luz Ambiente)
+            const ldr = data.ldr_raw || 0;
+            document.getElementById("valLdr").textContent = ldr;
+            const badgeLdr = document.getElementById("badgeDayNight");
+            if (ldr < 1500) {
+                badgeLdr.className = "badge badge-warn";
+                badgeLdr.textContent = "NOCHE 🌙";
+            } else {
+                badgeLdr.className = "badge badge-status";
+                badgeLdr.textContent = "DÍA ☀️";
+            }
+
+            // 7. Demanda de Tráfico (Digital)
+            const traf = data.traf || 0;
+            const badgeTraf = document.getElementById("badgeTraffic");
+            if (traf) {
+                badgeTraf.className = "badge badge-warn";
+                badgeTraf.textContent = "AUTOS EN COLA 🚗";
+            } else {
+                badgeTraf.className = "badge badge-ok";
+                badgeTraf.textContent = "LIBRE";
+            }
+
+            // 8. Modo Ganancia Shunt
+            const gain = data.gain || 0;
+            const badgeGain = document.getElementById("badgeGain");
+            if (gain === 1) {
+                badgeGain.textContent = "OpAmp 5to (3.57x / 1.0Ω)";
+                badgeGain.className = "badge badge-status";
+            } else {
+                badgeGain.textContent = "Directo 4to (1.0x / 2.2Ω)";
+                badgeGain.className = "badge badge-ok";
+            }
+
+            // Guardar para CSV
+            telemetryHistory.push([
+                nowStr, phase, sec, mode, batMv, curr, ldr, traf, lamps, data.err || 0
+            ]);
+
+            // Actualizar Gráfica
+            updateChart(curr, batMv / 1000);
+        }
+
+        function setLamp(id, active) {
+            const el = document.getElementById(id);
+            if (active) el.classList.add("active");
+            else el.classList.remove("active");
+        }
+
+        function logToTerminal(msg) {
+            const term = document.getElementById("termLog");
+            const div = document.createElement("div");
+            div.className = "terminal-line";
+            div.textContent = msg;
+            term.insertBefore(div, term.firstChild);
+
+            // Limitar a 50 líneas
+            while (term.children.length > 50) {
+                term.removeChild(term.lastChild);
+            }
+        }
+
+        function clearTerminal() {
+            document.getElementById("termLog").innerHTML = "";
+        }
+
+        // --- GRÁFICA EN VIVO CON CANVAS ---
+        const canvas = document.getElementById("chartCanvas");
+        const ctx = canvas.getContext("2d");
+
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth - 32;
+            canvas.height = 150;
+        }
+        window.addEventListener("resize", resizeCanvas);
+        resizeCanvas();
+
+        function updateChart(curr, bat) {
+            chartHistory.current.push(curr);
+            chartHistory.battery.push(bat);
+
+            if (chartHistory.current.length > chartHistory.maxPoints) {
+                chartHistory.current.shift();
+                chartHistory.battery.shift();
+            }
+
+            drawChart();
+        }
+
+        function drawChart() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const w = canvas.width;
+            const h = canvas.height;
+            const len = chartHistory.current.length;
+            if (len < 2) return;
+
+            // Rejilla
+            ctx.strokeStyle = "#21262d";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, h / 2);
+            ctx.lineTo(w, h / 2);
+            ctx.stroke();
+
+            // 1. Dibujar Corriente (mA) en Verde (Escala 0..500 mA)
+            ctx.strokeStyle = "#00e676";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i < len; i++) {
+                const x = (i / (chartHistory.maxPoints - 1)) * w;
+                const y = h - (chartHistory.current[i] / 500) * (h - 10) - 5;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // 2. Dibujar Umbral de Falla (40 mA) en Rojo punteado
+            const faultY = h - (40 / 500) * (h - 10) - 5;
+            ctx.strokeStyle = "#da3633";
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(0, faultY);
+            ctx.lineTo(w, faultY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Leyendas
+            ctx.fillStyle = "#00e676";
+            ctx.font = "10px monospace";
+            ctx.fillText("I_shunt (mA)", 10, 15);
+
+            ctx.fillStyle = "#da3633";
+            ctx.fillText("Umbral Falla (40 mA)", 100, 15);
+        }
+
+        // --- EXPORTAR A CSV ---
+        function exportCsv() {
+            let csvContent = "data:text/csv;charset=utf-8,";
+            telemetryHistory.forEach(row => {
+                csvContent += row.join(",") + "\r\n";
+            });
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `telemetria_hackathon_${Date.now()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // --- MODO DEMOSTRACIÓN (SIN PLACA) ---
+        let demoPhase = 1;
+        let demoSec = 30;
+        let demoMode = "NORMAL";
+        let demoLamps = 0b00000101; // Verde NS, Rojo EO
+
+        function toggleDemoMode() {
+            if (isDemoMode) {
+                clearInterval(demoInterval);
+                isDemoMode = false;
+                document.getElementById("btnDemo").textContent = "🎮 Modo Demo";
+                document.getElementById("connBadge").className = "badge badge-fail";
+                document.getElementById("connBadge").textContent = "Desconectado";
+                logToTerminal("[DEMO] Modo demostración finalizado.");
+            } else {
+                if (port) disconnectPort();
+                isDemoMode = true;
+                document.getElementById("btnDemo").textContent = "⏹ Detener Demo";
+                document.getElementById("connBadge").className = "badge badge-warn";
+                document.getElementById("connBadge").textContent = "Modo Demo Activo";
+                logToTerminal("[DEMO] Simulación en tiempo real iniciada.");
+
+                demoInterval = setInterval(() => {
+                    demoSec--;
+                    if (demoSec <= 0) {
+                        demoPhase = (demoPhase % 8) + 1;
+                        demoSec = phaseDurations[demoPhase] || 10;
+                    }
+
+                    // Calcular máscara de luces según fase demo
+                    if (demoPhase === 1) demoLamps = 0b00010100; // Verde NS, Rojo EO
+                    else if (demoPhase === 2) demoLamps = 0b00010010; // Amarillo NS, Rojo EO
+                    else if (demoPhase === 3) demoLamps = 0b00010001; // Rojo NS, Rojo EO
+                    else if (demoPhase === 4) demoLamps = 0b10010001; // Rojo NS, Flecha EO
+                    else if (demoPhase === 5) demoLamps = 0b01000001; // Rojo NS, Verde EO
+                    else if (demoPhase === 6) demoLamps = 0b00100001; // Rojo NS, Amarillo EO
+                    else if (demoPhase === 7) demoLamps = 0b00010001; // Todo Rojo
+                    else if (demoPhase === 8) demoLamps = 0b00011001; // Flecha NS, Rojo EO
+
+                    const demoData = {
+                        phase: demoPhase,
+                        sec: demoSec,
+                        mode: demoMode,
+                        bat_mv: 12420 + Math.floor(Math.random() * 40),
+                        curr_ma: 245 + Math.floor(Math.random() * 10),
+                        ldr: 1850 + Math.floor(Math.random() * 50),
+                        traf: 0,
+                        lamps: demoLamps,
+                        err: 0,
+                        spd: 1,
+                        gain: 0
+                    };
+                    handleTelemetryPacket(demoData);
+                }, 1000);
+            }
+        }
+
+        function handleDemoCommand(cmd) {
+            if (cmd === '1') demoMode = "NORMAL";
+            else if (cmd === '2') demoMode = "TRAFFIC_NS";
+            else if (cmd === '3') demoMode = "TRAFFIC_EO";
+            else if (cmd === '4') demoMode = "NIGHT";
+            else if (cmd === '5') demoMode = "EMERGENCY";
+            else if (cmd === '0') demoMode = "FAILSAFE";
+        }
+    </script>
+</body>
+</html>
